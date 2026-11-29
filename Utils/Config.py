@@ -19,6 +19,28 @@ class Settings(BaseSettings):
     CHROMA_PERSIST_DIR: str = "D:\\AiEnergyAssitanceForBuilding\\AiBuildingAssistanceApi\\ChromeDB"
     CURRENT_DIR: str = os.path.dirname(os.path.abspath(__file__))
     PROJECT_ROOT: str = os.path.dirname(CURRENT_DIR)
+
+    ## AUTH
+    ENV: str = "dev"
+    GATEWAY_SHARED_SECRET:str = "change - me - long - random - string"
+    JWT_ISSUER:str = "http://localhost:9000/"
+    JWT_AUDIENCE :str= "rag-api"
+    JWT_ALGORITHM:str= "HS256"
+    JWKS_URL:str = "http://localhost:9000/.well-known/jwks.json"
+    UPSTREAM_URL:str = "http://localhost:8000"
+    REDIS_URL:str = "redis://default@127.0.0.1:6379"
+    ACCESS_TOKEN_EXPIRE_MINUTES:int = 30
+    access_ttl_seconds: int = 15 * 60
+    verify_ttl_hours: int = 24
+    app_base_url: str = "https://app.example.com"
+    HASH_CONCURRENCY:int=8
+    MFA_ENCRYPTION_KEY: str = "6h5y-cnZulOHV2QNUhY0Dy938GKTRG0JZw5PBiZJ26s=" ## use python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" for encryption key
+    CAPTCHA_SECRETE: str = ""
+    CAPTCHA_VERIFY_URL: str = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+    TERMS_VERSION: str = "2026-01"
+    COOKIE_SECURE:bool= False
+
+
     # 3. Create your DB path cleanly
     DB_ROOT: str = os.path.join(PROJECT_ROOT, "DB")
     UPLOAD_FILE_FOLDER:str = os.path.join(PROJECT_ROOT, "data\\raw")

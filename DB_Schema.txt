@@ -1,0 +1,86 @@
+-- PostgreSQL DDL matching Model_Class/LoginModel.py (integer auto-increment ids).
+-- Run once. Order matters because of foreign keys.
+
+-- (dev only) uncomment to wipe old/mismatched tables first:
+-- DROP TABLE IF EXISTS audit_log, refresh_tokens, email_verification_tokens,
+--                      consents, memberships, tenants, users CASCADE;
+
+CREATE TABLE IF NOT EXISTS tenants (
+    id          SERIAL PRIMARY KEY,
+    name        VARCHAR(200)  NOT NULL,
+    created_at  TIMESTAMPTZ   NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    id                  SERIAL PRIMARY KEY,
+    email               VARCHAR(320)  NOT NULL,
+    password_hash       VARCHAR(255)  NOT NULL,
+    name                VARCHAR(200)  NOT NULL,
+    status              VARCHAR(20)   NOT NULL DEFAULT 'active',   -- active | disabled
+    email_verified_at   TIMESTAMPTZ,
+    failed_login_count  INTEGER       NOT NULL DEFAULT 0,
+    locked_until        TIMESTAMPTZ,
+    mfa_enabled         BOOLEAN       NOT NULL DEFAULT FALSE,
+    mfa_secret_enc      VARCHAR(255),
+    created_at          TIMESTAMPTZ   NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users (email);
+
+CREATE TABLE IF NOT EXISTS memberships (
+    id          SERIAL PRIMARY KEY,
+    user_id     INTEGER      NOT NULL REFERENCES users(id)   ON DELETE CASCADE,
+    tenant_id   INTEGER      NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    role        VARCHAR(20)  NOT NULL,                        -- owner | admin | member | viewer
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    UNIQUE (user_id, tenant_id)
+);
+CREATE INDEX IF NOT EXISTS ix_memberships_user_id   ON memberships (user_id);
+CREATE INDEX IF NOT EXISTS ix_memberships_tenant_id ON memberships (tenant_id);
+
+CREATE TABLE IF NOT EXISTS consents (
+    id             SERIAL PRIMARY KEY,
+    user_id        INTEGER      NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    terms_version  VARCHAR(32)  NOT NULL,
+    ip             VARCHAR(64)  NOT NULL,
+    created_at     TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_consents_user_id ON consents (user_id);
+
+CREATE TABLE IF NOT EXISTS email_verification_tokens (
+    id          SERIAL PRIMARY KEY,
+    user_id     INTEGER      NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash  VARCHAR(64)  NOT NULL UNIQUE,
+    expires_at  TIMESTAMPTZ  NOT NULL,
+    used_at     TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_evt_user_id ON email_verification_tokens (user_id);
+
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+    id              BIGSERIAL PRIMARY KEY,
+    user_id         INTEGER      NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    tenant_id       INTEGER      NOT NULL,
+    family_id       UUID         NOT NULL,
+    token_hash      VARCHAR(64)  NOT NULL UNIQUE,
+    device          VARCHAR(255) NOT NULL DEFAULT '',
+    device_hash     VARCHAR(64)  NOT NULL,
+    ip              VARCHAR(64)  NOT NULL,
+    expires_at      TIMESTAMPTZ  NOT NULL,
+    replaced_by_id  BIGINT,
+    revoked_at      TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_refresh_tokens_user_id   ON refresh_tokens (user_id);
+CREATE INDEX IF NOT EXISTS ix_refresh_tokens_family_id ON refresh_tokens (family_id);
+CREATE INDEX IF NOT EXISTS ix_rt_user_device           ON refresh_tokens (user_id, device_hash);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+    id          BIGSERIAL PRIMARY KEY,
+    user_id     INTEGER,
+    event       VARCHAR(64)  NOT NULL,
+    ip          VARCHAR(64)  NOT NULL DEFAULT '',
+    meta        JSON         NOT NULL DEFAULT '{}'::json,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_audit_log_user_id ON audit_log (user_id);
+CREATE INDEX IF NOT EXISTS ix_audit_log_event   ON audit_log (event);

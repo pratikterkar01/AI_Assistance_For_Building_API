@@ -3,6 +3,11 @@ uvicorn
 pydantic-settings
 python-multipart
 datasets
+
+## login and security
+python-jose
+passlib
+pyotp
 # PDF parsing and document ingestion
 docling
 docling-core
@@ -17,7 +22,8 @@ httpx
 "pyjwt[crypto]"
 redis
 slowapi
-
+argon2-cffi>=23.1
+pydantic[email]
 # LangChain integration
 # python -m pip install --upgrade --force-reinstall torch==2.12.1 torchvision==0.27.1 --index-url https://download.pytorch.org/whl/cu126
 ## for chek the gpu cuda installed or not run below command

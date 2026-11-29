@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import (
     AsyncSession,
 )
 from sqlalchemy.orm import DeclarativeBase
-
+import importlib, pkgutil
 from Utils.Config import get_settings
 from Utils.logger import get_logger
 
@@ -53,8 +53,11 @@ async def check_db_connection() -> bool:
 
 
 async def init_db():
-    """Create tables from models (use Alembic later for migrations)."""
-    #import models  # noqa: F401  (make sure all models are imported)
+    import Model_Class
+    for m in pkgutil.iter_modules(Model_Class.__path__):
+        importlib.import_module(f"Model_Class.{m.name}")   # registers every model file
+    logger.info(f"Tables registered: {sorted(Base.metadata.tables.keys())}")
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
