@@ -1,17 +1,20 @@
 import uvicorn
-from app import app
-from Utils.logger import get_logger
-from Utils.Config import get_settings
-from fastapi import FastAPI
-from Controller.chat_controller import router as chat_router
-from Controller.document_controller import router as doc_router
-from Controller.login_controller import router as login_router
-from  Controller.retrival_controller import router as retrival_router
-from  Controller.rag_controller import router as rag_router
-from Controller.health_controller import router as health_router
-from Utils.db_client import check_db_connection,init_db,close_db
+from utils.logger import get_logger
+from utils.config import get_settings
+from fastapi import FastAPI,Depends
+#from controller.chat_controller import router as chat_router
+from controller.document_controller import router as doc_router
+from controller.login_controller import router as login_router
+from  controller.retrival_controller import router as retrival_router
+from  controller.rag_controller import router as rag_router
+from controller.health_controller import router as health_router
+from utils.db_client import check_db_connection,init_db,close_db
 import redis.asyncio as aioredis
 from app import app
+from middleware.auth_context import get_auth_context
+from utils.db_client import get_db
+
+
 logger = get_logger(__name__)
 settings = get_settings()
 
@@ -26,21 +29,37 @@ async def on_startup():
     if not await check_db_connection():
         raise RuntimeError("Cannot connect to PostgreSQL. Check your .env settings.")
     await init_db()
-    app.state.redis = aioredis.from_url(  # NEW (rate limits, MFA)
-        settings.REDIS_URL, decode_responses=True, max_connections=100)
-    await app.state.redis.ping()
+    #app.state.redis = aioredis.from_url(  # NEW (rate limits, MFA)
+     #   settings.REDIS_URL, decode_responses=True, max_connections=100)
+    #await app.state.redis.ping()
     register_all_routers(app)        # mount all controllers
     logger.info("All routers registered. App ready.")
 
 @app.on_event("shutdown")
 async def on_shutdown():
     logger.info("Shutting down gracefully...")
+
+    orchestrator = getattr(app.state, "orchestrator", None)
+    if orchestrator is not None:
+        try:
+            await orchestrator.aclose()  # closes Qdrant + semantic-cache Redis
+        except Exception:
+            logger.exception("Error closing orchestrator")
+
+    #redis = getattr(app.state, "redis", None)
+    '''if redis is not None:
+        try:
+            await redis.aclose()
+        except Exception:
+            logger.exception("Error closing redis")'''
+
     await close_db()
 
 def register_all_routers(app: FastAPI):
+    auth = [Depends(get_auth_context)]
     #app.include_router(health_router, prefix="/api/v1", tags=["Health"])
     app.include_router(health_router, prefix="/api/health_controller", tags=["Health"])
-    app.include_router(chat_router, prefix="/api/chat_controller", tags=["Chat"])
+    #app.include_router(chat_router, prefix="/api/chat_controller", tags=["Chat"])
     app.include_router(doc_router, prefix="/api/document_controller", tags=["Documents"])
     app.include_router(retrival_router, prefix="/api/retrival_controller", tags=["Retrival"])
     app.include_router(rag_router, prefix="/api/rag_controller", tags=["Rag"])

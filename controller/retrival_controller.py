@@ -1,7 +1,7 @@
 from fastapi import APIRouter, UploadFile, File, Form
-from Model_Class.QuestionModel import QuestionModel
-from RagServices.RetrivalService import RetrivalService
-from Utils.logger import get_logger
+from modelclass.question_model import QuestionModel
+from ragservices.retrieval_service import RetrivalService
+from utils.logger import get_logger
 import json
 
 router = APIRouter()

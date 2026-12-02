@@ -34,6 +34,7 @@ langchain-huggingface
 langchain-qdrant
 langchain_google_vertexai
 langchain_ollama
+langchain-anthropic
 # Embedding models / PyTorch
 sentence-transformers
 transformers

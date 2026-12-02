@@ -1,8 +1,8 @@
 from fastapi import APIRouter, UploadFile, File, Form
-from Model_Class.IngestResponse import IngestResponse
-from RagServices.IngectionExcecution import IngectionExccution
-#from RagServices.vectorstore_service import add_documents
-from Utils.logger import get_logger
+from modelclass.ingection_response_model import IngestResponse
+from ragservices.ingestion_execution import IngectionExccution
+#from ragservices.vectorstore_service import add_documents
+from utils.logger import get_logger
 
 
 router = APIRouter()
@@ -16,7 +16,7 @@ async def upload_document( file: UploadFile = File(...), doc_type: str = Form("a
     ## here we have copied then start the parsing to the docline doc and save the text file of it
     ingection_excecution = IngectionExccution()
     #ingection_excecution.parse_and_save_all_pdfs(file)
-    ## create the vector DB
+    ## create the vector db
     result = ingection_excecution.initialize_ingestion()
     '''count = add_documents(chunks)'''
 

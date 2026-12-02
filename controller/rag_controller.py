@@ -1,6 +1,6 @@
 from fastapi import APIRouter
-from RagServices.RagChainService import RagChainService
-from Utils.logger import get_logger
+from ragservices.rag_chain_service import RagChainService
+from utils.logger import get_logger
 from fastapi.responses import StreamingResponse
 import json
 router = APIRouter()
