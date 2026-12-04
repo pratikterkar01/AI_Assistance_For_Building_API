@@ -6,13 +6,9 @@ from sqlalchemy import (
 from sqlalchemy.orm import  relationship
 from typing import Optional
 
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import  Mapped, mapped_column
+from utils.db_client import Base
 
-
-
-
-class Base(DeclarativeBase):
-    pass
 
 class FeedbackModel(Base):
     __tablename__ = "feedback"

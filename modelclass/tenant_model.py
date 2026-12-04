@@ -1,14 +1,11 @@
 from datetime import datetime, timezone
 from sqlalchemy import  DateTime, Integer, String
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-
+from sqlalchemy.orm import  Mapped, mapped_column
+from utils.db_client import Base
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
-
-class Base(DeclarativeBase):
-    pass
 
 class Tenant(Base):
     __tablename__ = "tenants"

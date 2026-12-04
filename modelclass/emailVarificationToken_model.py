@@ -1,15 +1,10 @@
 from datetime import datetime, timezone
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-
+from sqlalchemy import  DateTime, ForeignKey, Integer, String
+from sqlalchemy.orm import  Mapped, mapped_column
+from utils.db_client import Base
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
-
-
-class Base(DeclarativeBase):
-    pass
-
 
 
 class EmailVerificationToken(Base):

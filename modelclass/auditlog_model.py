@@ -1,14 +1,10 @@
 from datetime import datetime, timezone
 from sqlalchemy import JSON, DateTime,  Integer, String, BigInteger
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-
+from sqlalchemy.orm import  Mapped, mapped_column
+from utils.db_client import Base
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
-
-
-class Base(DeclarativeBase):
-    pass
 
 class AuditLog(Base):
     __tablename__ = "audit_log"

@@ -3,9 +3,7 @@ from sqlalchemy import (
     Numeric, UniqueConstraint, Identity
 )
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy.orm import DeclarativeBase
-class Base(DeclarativeBase):
-    pass
+from utils.db_client import Base
 
 class UsageDailyModel(Base):
     __tablename__ = "usage_daily"

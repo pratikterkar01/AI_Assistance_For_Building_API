@@ -5,10 +5,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from typing import Optional
+from utils.db_client import Base
 
-from sqlalchemy.orm import DeclarativeBase
-class Base(DeclarativeBase):
-    pass
 
 
 class MessageModel(Base):

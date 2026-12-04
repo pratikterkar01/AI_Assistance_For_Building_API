@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Optional
 
 class ChatRequest(BaseModel):
     question: str = Field(..., min_length=3, max_length=2000)

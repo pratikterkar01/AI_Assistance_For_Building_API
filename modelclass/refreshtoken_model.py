@@ -1,14 +1,11 @@
 import uuid
 from datetime import datetime, timezone
 from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Uuid,BigInteger
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-
+from sqlalchemy.orm import  Mapped, mapped_column
+from utils.db_client import Base
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
-
-class Base(DeclarativeBase):
-    pass
 
 
 class RefreshToken(Base):

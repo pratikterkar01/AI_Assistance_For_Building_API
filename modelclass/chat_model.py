@@ -4,8 +4,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, DeclarativeBase
 from typing import Optional, List
-class Base(DeclarativeBase):
-    pass
+from utils.db_client import Base
 
 class ChatModel(Base):
     __tablename__ = "chats"
