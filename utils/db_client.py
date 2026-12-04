@@ -19,11 +19,11 @@ engine = create_async_engine(
     max_overflow=20,
     pool_pre_ping=True,       # drops dead connections automatically
 )
-
 AsyncSessionLocal = async_sessionmaker(
     engine,
     class_=AsyncSession,
     expire_on_commit=False,
+    echo=False,
 )
 
 

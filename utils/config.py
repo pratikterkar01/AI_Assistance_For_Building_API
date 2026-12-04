@@ -47,14 +47,17 @@ class Settings(BaseSettings):
 
     # 3. Create your db path cleanly
     DB_ROOT: str = os.path.join(PROJECT_ROOT, "db")
+    QDRANT_URL :str="http://localhost:6333"
+    qdrant_collection:str="bge_small_en_v1.5_StructureAwareChunking"
     UPLOAD_FILE_FOLDER:str = os.path.join(PROJECT_ROOT, "data\\raw")
     PARENTS_FILE: str = "parents.json"
     MANIFEST_FILE: str = "ingest_manifest.json"
     EMBEDDING_MODELS: dict = {
         "bge-small-en-v1.5": "BAAI/bge-small-en-v1.5",
     }
+    embed_model:str="BAAI/bge-small-en-v1.5"
     rerank_budget_ms: int = 100
-
+    embed_dim: int = 384
     CHUNKING_FOLDERS: dict = {
         "structure_aware": "StructureAwareChunking",
         "hierarchical": "HierarchicalChunking",
@@ -154,7 +157,7 @@ class Settings(BaseSettings):
     banned_topics: list[str] = []
 
     # ---- semantic cache ----
-    cache_enabled: bool = True
+    cache_enabled: bool = False
     cache_similarity: float = 0.93
     cache_ttl_s: int = 6 * 3600
     cache_followups: bool = False

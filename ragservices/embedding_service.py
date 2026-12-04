@@ -65,7 +65,10 @@ class EmbedingService:
     _clients = {}
 
     def __init__(self):
-        pass
+        self.client = QdrantClient(
+            url=global_variable.QDRANT_URL,
+            timeout=60,
+        )
 
     @staticmethod
     def clear_cuda():
@@ -113,21 +116,22 @@ class EmbedingService:
 
     def count_source(self, db_path, collection_name, source):
         """How many vectors of ONE pdf are in the collection."""
-        client = self.get_client(db_path)
-        if not client.collection_exists(collection_name):
+        if not self.client.collection_exists(collection_name):
             return 0
-        return client.count(collection_name=collection_name,
-                            count_filter=self._source_filter(source),
-                            exact=True).count
+        return self.client.count(
+            collection_name=collection_name,
+            count_filter=self._source_filter(source),
+            exact=True,
+        ).count
 
     def delete_source(self, db_path, collection_name, source):
         """Remove only ONE pdf's vectors; other PDFs stay untouched."""
-        client = self.get_client(db_path)
-        if client.collection_exists(collection_name):
-            client.delete(
-                collection_name=collection_name,
-                points_selector=models.FilterSelector(filter=self._source_filter(source)),
-            )
+        if not self.client.collection_exists(collection_name):
+            return
+        self.client.delete(
+            collection_name=collection_name,
+            points_selector=models.FilterSelector(filter=self._source_filter(source)),
+        )
 
     # NEW
     @staticmethod
@@ -143,7 +147,7 @@ class EmbedingService:
         vecs = client.get_collection(collection_name).config.params.vectors
         return next(iter(vecs)) if isinstance(vecs, dict) else ""
     #adds chunks in LangChain HYBRID mode, using BM25SparseEmbeddings for the keyword side
-    def vectore_store(self, embeddings, langchain_chunks, collection_name, db_path,
+    '''def vectore_store(self, embeddings, langchain_chunks, collection_name, db_path,
                       source=None, batch=256,hybrid=True):
         """Adds chunks to the collection (creates it if missing).
         If `source` is given, that PDF's old vectors are removed first, so a
@@ -180,8 +184,32 @@ class EmbedingService:
         for i in range(0, len(langchain_chunks), batch):
             vector_store.add_documents(langchain_chunks[i:i + batch])
 
-        return vector_store
+        return vector_store'''
 
+    def _ensure_collection(self, collection_name, embeddings):
+        if self.client.collection_exists(collection_name):
+            return
+        dim = len(embeddings.embed_query("dimension probe"))
+        self.client.create_collection(
+            collection_name=collection_name,
+            vectors_config=models.VectorParams(size=dim, distance=models.Distance.COSINE),
+        )
+        self.client.create_payload_index(
+            collection_name=collection_name,
+            field_name="metadata.source",
+            field_schema=models.PayloadSchemaType.KEYWORD,
+        )
+    def vectore_store(self, embeddings, langchain_chunks, collection_name,
+                      source, db_path=None):
+        self._ensure_collection(collection_name, embeddings)
+        self.delete_source(db_path,collection_name, source)  # remove old vectors of this PDF
+        vs = QdrantVectorStore(
+            client=self.client,
+            collection_name=collection_name,
+            embedding=embeddings,
+        )
+        vs.add_documents(langchain_chunks, batch_size=64)
+        return vs
     def create_hybrid_collection(self,client: QdrantClient, name: str, dense_size: int,
                                  distance: models.Distance = models.Distance.COSINE) -> None:
         """The configuration that must exist BEFORE the chunks are inserted."""

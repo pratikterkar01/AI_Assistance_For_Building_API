@@ -60,8 +60,7 @@ class IngectionExccution:
 
         chunk_factories = {
             "StructureAwareChunking": lambda:
-            StructureAwareChunking.StructureAwareChunking()
-            .structure_aware_chunking(documen_parse),
+            StructureAwareChunking().structure_aware_chunking(documen_parse),
         }
         chunk_cache = {}
 
