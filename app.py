@@ -6,6 +6,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from fastapi.responses import JSONResponse
 import os
+from uuid import uuid4
 logger = get_logger(__name__)
 
 def create_app() -> FastAPI:
@@ -31,9 +32,10 @@ def create_app() -> FastAPI:
     async def request_id_mw(request, call_next):
         rid = request.headers.get("x-request-id") or str(uuid4())
         request.state.request_id = rid
-        resp = await call
+        resp = await call_next(request)
         resp.headers["X-Request-ID"] = rid
         return resp
+
     logger.info("FastAPI app created successfully")
     return app
 
@@ -42,10 +44,10 @@ limiter = Limiter(key_func=get_remote_address)
 app.state.limiter = limiter
 app.add_exception_handler(
     RateLimitExceeded,
-    lambda request,exc: JSONResponse(
+    lambda request, exc: JSONResponse(
         status_code=429,
         content={
-            "headers": {"X-RateLimit-Remaining": "429"},
+            "headers": {"X-RateLimit-Remaining": "0"},
             "Message": "Rate limit exceeded",
         }
     )
