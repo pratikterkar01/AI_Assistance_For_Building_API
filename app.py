@@ -1,8 +1,5 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from utils.logger import get_logger
-from utils.exception  import register_exception_handlers
-from uuid import uuid4
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
@@ -22,9 +19,7 @@ def create_app() -> FastAPI:
 
     app.add_middleware(
         CORSMiddleware,
-        # "*" + credentials is rejected by browsers, so the refresh cookie would never be sent.
         allow_origins=[o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")],
-        #allow_origins=["*"],          # tighten in prod
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -36,7 +31,7 @@ def create_app() -> FastAPI:
     async def request_id_mw(request, call_next):
         rid = request.headers.get("x-request-id") or str(uuid4())
         request.state.request_id = rid
-        resp = await call_next(request)
+        resp = await call
         resp.headers["X-Request-ID"] = rid
         return resp
     logger.info("FastAPI app created successfully")
