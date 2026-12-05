@@ -295,24 +295,6 @@ class NativeHybridRetriever:
         )
         return top, t
 
-    def make_client(self,path: str = global_Variable.DB_ROOT) -> QdrantClient:
-        logger.info(
-            "Inside make_client, Open the local Qdrant folder (embedded mode, no server). Fails if the folder does not exist.")
-        if not os.path.isdir(path):
-            logger.error(f"Quadrant db not present at {path}")
-            raise SystemExit(
-                f"Qdrant folder not found: {path}\nPass the folder you used with QdrantClient(path=...) via --path.")
-        try:
-            client = QdrantClient(path=path)
-            names = [c.name for c in client.get_collections().collections]
-            logger.info(f"{len(names)} db found")
-        except Exception as e:
-            # local mode allows one process at a time: close notebooks / other scripts that have the folder open
-            logger.error(f"Internal system error for opening db : {e}")
-            raise SystemExit(
-                f"Could not open {path}: {e}\nIf another notebook or script has this folder open, close it first.")
-        print(f"Opened {path}; collections: {names}")
-        return client
 
 # --------------------------------------------------------------------------
 if __name__ == "__main__":

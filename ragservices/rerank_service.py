@@ -14,7 +14,7 @@ class Reranker:
     def __init__(self, s: Settings, workers: int = 2):
         from langchain_community.cross_encoders import HuggingFaceCrossEncoder
         self.s = s
-        self.model = HuggingFaceCrossEncoder(model_name=s.rerank_model)
+        self.model = HuggingFaceCrossEncoder(model_name=s.RERANKER_NAME)
         self.pool = ThreadPoolExecutor(max_workers=workers)
 
     @traceable(run_type="chain", name="rerank",

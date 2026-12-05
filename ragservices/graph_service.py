@@ -65,7 +65,7 @@ def _note(st: State, **kw) -> dict:
 
 
 def build_graph(d: Deps):
-    s = Settings()
+    s = get_settings()
     in_guard, out_guard = InputGuard(s), OutputGuard(s)
     # semaphore is a mechanism used to control concurrent access to a resource.
     slots = asyncio.Semaphore(s.max_concurrent_llm_per_pod)          # per-pod backpressure

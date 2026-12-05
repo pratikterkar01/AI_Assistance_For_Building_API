@@ -22,8 +22,8 @@ POOL: list = []  # top-5 hits of every db, for pooled labelling (--export-pool)
 
 logger = get_logger(__name__)
 class RetrivalService:
-    def __init__(self):
-        pass
+    def __init__(self,quadrant_client: QdrantClient) -> None:
+        self.client = quadrant_client #make_client(global_variable.DB_ROOT)
 
     def retrive(self,question_model,match_with = "answer"):
         logger.info("retrieve start | db_root=%s", global_variable.DB_ROOT)
@@ -32,15 +32,15 @@ class RetrivalService:
         try:
             question = self.build_questions(question_model)
 
-            client = Q.NativeHybridRetriever.make_client(global_variable.DB_ROOT)
-            if client is None:
+
+            if self.client is None:
                 logger.error("Vector db client not found | path=%s", global_variable.DB_ROOT)
                 raise FileNotFoundError(
                     f"Vector db client not found for path {global_variable.DB_ROOT}"
                 )
 
             # get_collection() needs a name; list the collections instead
-            collections = client.get_collections().collections
+            collections = self.client.get_collections().collections
             if not collections:
                 logger.error("No collections in db | path=%s", global_variable.DB_ROOT)
                 raise FileNotFoundError(f"No collections found in {global_variable.DB_ROOT}")
@@ -53,7 +53,7 @@ class RetrivalService:
             cfg = {
                 "name": collection_name,
                 "label": collection_name,
-                "embed_model": global_variable.EMBEDDING_MODELS["bge-small-en-v1.5"],
+                "embed_model": global_variable.EMBEDDING_MODEL,
                 "query_prefix": "",
             }
 
@@ -61,7 +61,7 @@ class RetrivalService:
             reranker = CrossEncoder(global_variable.RERANKER_NAME, max_length=global_variable.RERANK_MAX_LEN, device=DEVICE)
 
 
-            result = self.run_collection(client, cfg, question, mode, reranker)
+            result = self.run_collection(self.client, cfg, question, mode, reranker)
             logger.info("retrieve done | collection=%s rows=%d", collection_name, len(result))
             return result
 
@@ -71,9 +71,9 @@ class RetrivalService:
 
         finally:
             # Only close if the client was actually created
-            if client is not None:
+            if self.client is not None:
                 try:
-                    client.close()
+                    self.client.close()
                     logger.debug("Qdrant client closed")
                 except Exception:
                     # A close error must not mask the original exception

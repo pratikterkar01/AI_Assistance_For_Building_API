@@ -85,4 +85,4 @@ def build_llms(s: Settings):
 
 
 def build_embeddings(s: Settings) -> HuggingFaceEmbeddings:
-    return HuggingFaceEmbeddings(model_name=s.embed_model, encode_kwargs={"normalize_embeddings": True})
+    return HuggingFaceEmbeddings(model_name=s.EMBEDDING_MODEL, encode_kwargs={"normalize_embeddings": True})

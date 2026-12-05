@@ -102,7 +102,7 @@ _NUM = re.compile(r"\d+(?:\.\d+)*")
 
 
 class RagChainService:
-    def __init__(self,llm=None):
+    def __init__(self,llm=None,vector_db_client:QdrantClient = None):
         """prompt: your RagPrompt() object from Prompt.py (or a ChatPromptTemplate)."""
         self.s = global_variable
         self.prompt = _resolve_prompt(RagPrompt())  # RagPrompt object -> its ChatPromptTemplate
@@ -110,9 +110,8 @@ class RagChainService:
         self._gen = RunnableLambda(self._prompt_inputs) | self.prompt | self.llm | StrOutputParser()
         self._prepare = RunnableLambda(self._retrieve_and_augment)
         self.chain: Runnable = self._build_chain()
-        self.client = QdrantClient(path=global_variable.DB_ROOT)
-        cl = self.client.get_collections().collections
-        collection = cl[0].name
+        self.client = vector_db_client # make_client()
+        collection = global_variable.QDRANT_COLLECTION
         DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
         self.embedder = SentenceTransformer("BAAI/bge-small-en-v1.5", device=DEVICE)  # keep VRAM for the LLM

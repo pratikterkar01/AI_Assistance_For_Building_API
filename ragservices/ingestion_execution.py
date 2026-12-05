@@ -52,7 +52,7 @@ class IngectionExccution:
 
 
       # ============================ the main function =============================
-    def execute_all_combinations(self,documen_parse, document_name):
+    '''def execute_all_combinations(self,documen_parse, document_name):
         logger.info(f"Inside execute_all_combinations ")
         embedding_service = Embeding.EmbedingService()
         db_root = global_Variable.DB_ROOT
@@ -126,8 +126,7 @@ class IngectionExccution:
                         embeddings=embeddings,
                         langchain_chunks=chunks,
                         collection_name=collection_name,
-                        db_path=db_path,
-                        source=document_name,
+                        source=document_name
                     )
 
 
@@ -154,7 +153,7 @@ class IngectionExccution:
 
                     # remove only this pdf's partial vectors, keep other PDFs
                     try:
-                        embedding_service.delete_source(db_path, collection_name, document_name)
+                        embedding_service.delete_source(collection_name, document_name)
                     except Exception:
                         logger.exception(
                             f"Cleanup failed for {document_name} in {combination_name}; "
@@ -182,9 +181,136 @@ class IngectionExccution:
         if results["failed"]:
             logger.debug("Rerun the script to retry only the failed combinations.")
 
-        return  results
+        return  results'''
 
+    def execute_all_combinations(self, documen_parse, document_name):
+        logger.info(f"Inside execute_all_combinations ")
+        embedding_service = Embeding.EmbedingService()
+        db_root = global_Variable.DB_ROOT
+        logger.info(f"\n##### Document: {document_name}")
 
+        chunk_factories = {
+            "StructureAwareChunking": lambda:
+            StructureAwareChunking().structure_aware_chunking(documen_parse),
+        }
+        chunk_cache = {}
+
+        def get_chunks(name):
+            if name not in chunk_cache:
+                logger.info(f"Generating chunks: {name}")
+                chunks = chunk_factories[name]()
+                for c in chunks:
+                    c.metadata["source"] = document_name
+                chunk_cache[name] = chunks
+            return chunk_cache[name]
+
+        # ---- the ONE selected combination ----
+        #embedding_folder = global_Variable.SELECTED_EMBEDDING   # key in EMBEDDING_MODELS
+        model_name = global_Variable.EMBEDDING_MODEL
+        chunking_name = "StructureAwareChunking"                # key in chunk_factories
+
+        results = {"done": [], "skipped": [], "failed": {}, "collection_name": "", "chunk_count": 0}
+        vector_stores = {}
+
+        embeddings = None  # load the model only if something needs building
+
+        collection_name = global_Variable.QDRANT_COLLECTION
+        results["collection_name"] = collection_name
+        db_path = os.path.join(db_root)
+        stage = "chunk"
+        try:
+            chunks = get_chunks(chunking_name)
+            fingerprint = self.chunks_fingerprint(chunks)
+            results["chunk_count"] += len(chunks)
+            # ---- resume check: only for THIS pdf inside this db ----
+            stage = "check"
+
+            entry = self.load_manifest(db_path).get(document_name)
+            if (
+                    entry
+                    and entry.get("fingerprint") == fingerprint
+                    and entry.get("count") == len(chunks)
+                    and embedding_service.count_source(
+                db_path, collection_name, document_name) == len(chunks)
+
+            ):
+                logger.info(f"Skipping (already complete): {global_Variable.QDRANT_COLLECTION}")
+                results["skipped"].append(global_Variable.QDRANT_COLLECTION)
+            else:
+                stage = "embed"
+
+                if embeddings is None:
+                    logger.info(f"\nLoading embedding: ")
+                    embeddings = embedding_service.embed(model_name=model_name)
+
+                logger.info(f"\nCreating: {global_Variable.QDRANT_COLLECTION}  ({len(chunks)} chunks)")
+                logger.info(f"Database path: {db_path}")
+
+                # forget the old manifest entry of THIS pdf; vectore_store()
+                # removes its old vectors and adds the new ones
+                stage = "store"
+                manifest = self.load_manifest(db_path)
+                manifest.pop(document_name, None)
+                self.save_manifest(db_path, manifest)
+
+                vector_store = embedding_service.vectore_store(
+                    embeddings=embeddings,
+                    langchain_chunks=chunks,
+                    collection_name=collection_name,
+                    source=document_name
+                )
+
+                # manifest entry LAST = "this pdf is fully in the db"
+                manifest = self.load_manifest(db_path)
+                manifest[document_name] = {"fingerprint": fingerprint, "count": len(chunks)}
+                self.save_manifest(db_path, manifest)
+
+                vector_stores[global_Variable.QDRANT_COLLECTION] = vector_store
+                results["done"].append(global_Variable.QDRANT_COLLECTION)
+                logger.debug(f"Completed: {global_Variable.QDRANT_COLLECTION}")
+
+        except Exception as e:
+            # Developer: full traceback with stage and combination
+            logger.exception(
+                f"FAILED [{stage}] {global_Variable.QDRANT_COLLECTION}: {type(e).__name__}: {e}")
+
+            # User: short, safe message (no paths, no stack traces)
+            results["failed"][global_Variable.QDRANT_COLLECTION] = {
+                "stage": stage,
+                "message": self.friendly_message(stage, e),
+                "error_type": type(e).__name__,
+            }
+
+            # remove only this pdf's partial vectors, keep other PDFs
+            try:
+                embedding_service.delete_source(collection_name, document_name)
+            except Exception:
+                logger.exception(
+                    f"Cleanup failed for {document_name} in {global_Variable.QDRANT_COLLECTION}; "
+                    "partial vectors may remain")
+
+            # drop the manifest entry so the next run retries this document
+            try:
+                manifest = self.load_manifest(db_path)
+                if manifest.pop(document_name, None) is not None:
+                    self.save_manifest(db_path, manifest)
+            except Exception:
+                logger.exception(f"Could not update manifest for {document_name}")
+
+            embedding_service.clear_cuda()
+
+        embedding_service.clear_cuda()
+
+        logger.debug(f"\n=== Summary for {document_name} ===")
+        logger.debug(f"Built:   {len(results['done'])}")
+        logger.debug(f"Skipped: {len(results['skipped'])}")
+        logger.debug(f"Failed:  {len(results['failed'])}")
+        for name, err in results["failed"].items():
+            logger.debug(f"  - {name}: {err}")
+        if results["failed"]:
+            logger.debug("Rerun the script to retry only the failed combinations.")
+
+        return results
 
     def collect_pdfs(self,source):
         try:
@@ -246,7 +372,7 @@ class IngectionExccution:
             logger.error(f"Error while parsing and save pdf as txt file {e}")
             return f"Error while parsing and save pdf as txt file"
 
-    def friendly_message(stage, exc):
+    def friendly_message(self,stage, exc):
         if isinstance(exc, FileNotFoundError):
             return "The file was not found."
         if isinstance(exc, MemoryError) or "out of memory" in str(exc).lower():

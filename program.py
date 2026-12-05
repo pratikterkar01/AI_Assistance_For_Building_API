@@ -12,7 +12,8 @@ from utils.db_client import check_db_connection,close_db,get_db
 import redis.asyncio as aioredis
 from app import app
 from middleware.auth_context import get_auth_context
-from utils.db_client import get_db
+from ragservices import wiring_service
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 logger = get_logger(__name__)
@@ -32,13 +33,17 @@ async def on_startup():
         if not settings.REQUIRE_EMAIL_VERIFICATION:
             logger.warning("REQUIRE_EMAIL_VERIFICATION ignored in prod (always enforced)")
     get_db()
-
+    db: AsyncSession = Depends(get_db)
     ## Init_sql_db
     if not await check_db_connection():
         raise RuntimeError("Cannot connect to PostgreSQL. Check your .env settings.")
-    await init_db()
+    app.state.orchestrator = await wiring_service.build_orchestrator(
+        settings,  # the RAG settings object, not your `settings` (see section 3)
+        db          # a binary client for the cache is created inside wiring
+    )
+
     #app.state.redis = aioredis.from_url(  # NEW (rate limits, MFA)
-     #   settings.REDIS_URL, decode_responses=True, max_connections=100)
+    #   settings.REDIS_URL, decode_responses=True, max_connections=100)
     #await app.state.redis.ping()
 
 def register_all_routers(app: FastAPI):
@@ -74,17 +79,6 @@ async def on_shutdown():
 
     await close_db()
 
-def register_all_routers(app: FastAPI):
-    auth = [Depends(get_auth_context)]
-    #app.include_router(health_router, prefix="/api/v1", tags=["Health"])
-    app.include_router(health_router, prefix="/api/health_controller", tags=["Health"])
-    #app.include_router(chat_router, prefix="/api/chat_controller", tags=["Chat"])
-    app.include_router(doc_router, prefix="/api/document_controller", tags=["Documents"])
-    app.include_router(retrival_router, prefix="/api/retrival_controller", tags=["Retrival"])
-    app.include_router(rag_router, prefix="/api/rag_controller", tags=["Rag"])
-    app.include_router(login_router, prefix="/api/login_controller", tags=["Login"])
-    #app.include_router(eval_router, prefix="/api/v1", tags=["Evaluation"])
-register_all_routers(app)
 
 
 if __name__ == "__main__":

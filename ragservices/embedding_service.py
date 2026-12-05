@@ -101,11 +101,10 @@ class EmbedingService:
         return OOMSafeEmbeddings(base, batch_size=batch_size)
 
     # ---------------------------------------------------------------- Qdrant
-    def get_client(self, db_path):
-        if db_path not in EmbedingService._clients:
-            os.makedirs(db_path, exist_ok=True)
-            EmbedingService._clients[db_path] = QdrantClient(path=db_path)
-        return EmbedingService._clients[db_path]
+    def get_client(self, qdrant_url):
+        if qdrant_url not in EmbedingService._clients:
+            EmbedingService._clients[qdrant_url] = QdrantClient(url=qdrant_url)
+        return EmbedingService._clients[qdrant_url]
 
     @staticmethod
     def _source_filter(source):
@@ -124,7 +123,7 @@ class EmbedingService:
             exact=True,
         ).count
 
-    def delete_source(self, db_path, collection_name, source):
+    def delete_source(self, collection_name, source):
         """Remove only ONE pdf's vectors; other PDFs stay untouched."""
         if not self.client.collection_exists(collection_name):
             return
@@ -147,13 +146,13 @@ class EmbedingService:
         vecs = client.get_collection(collection_name).config.params.vectors
         return next(iter(vecs)) if isinstance(vecs, dict) else ""
     #adds chunks in LangChain HYBRID mode, using BM25SparseEmbeddings for the keyword side
-    '''def vectore_store(self, embeddings, langchain_chunks, collection_name, db_path,
+    def vectore_store(self, embeddings, langchain_chunks, collection_name,
                       source=None, batch=256,hybrid=True):
         """Adds chunks to the collection (creates it if missing).
         If `source` is given, that PDF's old vectors are removed first, so a
         rerun never creates duplicates and other PDFs are never touched."""
         logger.info(f"Initializing vector store for {collection_name}")
-        client = self.get_client(db_path)
+        client = self.get_client(global_variable.QDRANT_URL)
         logger.info(f"Initializing client for {collection_name}")
         if not client.collection_exists(collection_name):
             size = len(embeddings.embed_query("dimension probe"))
@@ -166,7 +165,7 @@ class EmbedingService:
                 )
 
         if source is not None:
-            self.delete_source(db_path, collection_name, source)
+            self.delete_source(collection_name, source)
 
         if self._is_hybrid(client, collection_name):
             avgdl = (sum(len(QH.tokenize(d.page_content)) for d in langchain_chunks)
@@ -182,9 +181,9 @@ class EmbedingService:
             )
 
         for i in range(0, len(langchain_chunks), batch):
-            vector_store.add_documents(langchain_chunks[i:i + batch])
+            vector_store.add_documents(langchain_chunks, batch_size=batch)
 
-        return vector_store'''
+        return vector_store
 
     def _ensure_collection(self, collection_name, embeddings):
         if self.client.collection_exists(collection_name):
@@ -199,7 +198,7 @@ class EmbedingService:
             field_name="metadata.source",
             field_schema=models.PayloadSchemaType.KEYWORD,
         )
-    def vectore_store(self, embeddings, langchain_chunks, collection_name,
+    '''def vectore_store(self, embeddings, langchain_chunks, collection_name,
                       source, db_path=None):
         self._ensure_collection(collection_name, embeddings)
         self.delete_source(db_path,collection_name, source)  # remove old vectors of this PDF
@@ -209,7 +208,7 @@ class EmbedingService:
             embedding=embeddings,
         )
         vs.add_documents(langchain_chunks, batch_size=64)
-        return vs
+        return vs'''
     def create_hybrid_collection(self,client: QdrantClient, name: str, dense_size: int,
                                  distance: models.Distance = models.Distance.COSINE) -> None:
         """The configuration that must exist BEFORE the chunks are inserted."""

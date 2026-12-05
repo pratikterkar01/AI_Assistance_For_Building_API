@@ -3,12 +3,12 @@ Same interface as before:  async for ev in service.run(req, principal, chat_id).
 from __future__ import annotations
 import asyncio,  time, uuid
 from typing import AsyncIterator
-from utils import  get_logger
-from ragservices.graph_service import build_graph, Deps, Settings
+from utils import  get_logger,get_settings
+from ragservices.graph_service import build_graph, Deps
 from modelclass.principal_model import Principal,ChatNotFound, QueryRequest, QuotaExceeded
 log = get_logger(__name__)
 _bg: set[asyncio.Task] = set()
-
+Settings = get_settings()
 
 def _payload(chunk) -> dict:
     """Handles both stream formats (v1: payload, v2: {"type": "custom", "data": payload})."""
@@ -19,7 +19,7 @@ def _payload(chunk) -> dict:
 
 class QueryService:
     def __init__(self, deps: Deps):
-        self.d, self.s = deps, deps.s
+        self.d, self.s = deps, Settings
         self.graph = build_graph(deps)
 
     async def aclose(self):

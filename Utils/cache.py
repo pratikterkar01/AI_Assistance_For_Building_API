@@ -9,12 +9,12 @@ from redis.commands.search.field import TagField, VectorField
 from redis.commands.search.index_definition  import IndexDefinition, IndexType
 from redis.commands.search.query import Query
 
-from .config import Settings
+from utils import get_settings
 
 INDEX = "idx:semcache"
 PREFIX = "semcache:"
 
-
+Settings = get_settings()
 def _tag(x: str) -> str:
     return hashlib.sha1(x.encode()).hexdigest()[:16]
 

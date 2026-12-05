@@ -2,7 +2,6 @@ from utils.config import *
 from utils.auth import *
 from utils.cache import *
 from utils.capacity import *
-from utils.config import *
 from utils.deps import *
 from utils.db_client import *
 from utils.exception import *
