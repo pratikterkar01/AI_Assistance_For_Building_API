@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     ## server setting
     HOST: str = "127.0.0.1"
     PORT: int = 8080
-    DEBUG: bool = True
+    DEBUG: bool = False
     APP_BASE_URL: str = "https://app.example.com"
     ## POSTGRES sql
     POSTGRES_USER: str = "postgres"
@@ -24,6 +24,7 @@ class Settings(BaseSettings):
 
     ## AUTH
     ENV: str = "dev"
+
     GATEWAY_SHARED_SECRET:str = "change - me - long - random - string"
     JWT_ISSUER:str = "http://localhost:9000/"
     JWT_AUDIENCE :str= "rag-api"
@@ -43,7 +44,7 @@ class Settings(BaseSettings):
     TERMS_VERSION: str = "2026-01"
     COOKIE_SECURE:bool= False
     VECTOR_STORE: Literal["opensearch", "qdrant"] = "qdrant"
-
+    use_fakes: bool = False  # dev only
 
     # 3. Create your db path cleanly
     DB_ROOT: str = os.path.join(PROJECT_ROOT, "db")
@@ -164,9 +165,9 @@ class Settings(BaseSettings):
     opensearch_url: str = "http://localhost:9200"
     opensearch_index: str = "rag_chunks"
     retrieval_top_n: int = 50
-    retrieval_timeout_s: float = 1.0
-    min_vector_score: float = 0.65
-    min_bm25_score: float = 3.0
+    retrieval_timeout_s: float = 120
+    min_vector_score: float = 0.1
+    min_bm25_score: float = 0
 
     # ---- backpressure ----
     max_concurrent_llm_per_pod: int = 150

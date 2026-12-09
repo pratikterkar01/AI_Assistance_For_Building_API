@@ -11,8 +11,8 @@ class QueryRequest(BaseModel):
 @dataclass
 class Principal:
     """Build this from your existing JWT dependency."""
-    user_id: str
-    tenant_id: str
+    user_id: int
+    tenant_id: int
     role: str
     request_id: str
     groups: list[str] = field(default_factory=list)

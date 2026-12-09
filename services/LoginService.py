@@ -105,6 +105,7 @@ class LoginService:
         await hit(redis, f"rl:login:acct:{sha256(email)}", 10, 900)
 
         user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+        log.info("Login successful user: {}".format(user))
         ok = await verify_password(user.password_hash if user else DUMMY_HASH, password)  # equal timing
         verification = VerificationService()
         locked = bool(user and user.locked_until and user.locked_until > utcnow())
@@ -166,9 +167,10 @@ class LoginService:
         if not m:
             raise HTTPException(403, "No workspace membership.")
         device_hash = sha256(ua or "unknown")
+        log.info("Inside _complete_login user id is {} and tenant id is {}".format(user.id, m.tenant_id))
         seen = (await db.execute(select(RefreshToken.id).where(
             RefreshToken.user_id == user.id, RefreshToken.device_hash == device_hash).limit(1))).first()
-
+        log.info("found seen for user seen : {}".format(seen))
         access = create_access_token(user.id, m.tenant_id, m.role)
         log.info("Inside _complete_login created acesss token")
         raw_refresh, rt = self._build_refresh(user.id, m.tenant_id, uuid.uuid4(), ip, ua, device_hash)

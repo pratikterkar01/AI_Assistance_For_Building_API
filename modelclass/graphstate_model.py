@@ -15,8 +15,8 @@ class Vec:
 class State(TypedDict, total=False):
     # inputs
     principal: Principal
-    chat_id: str
-    message_id: str
+    chat_id: int
+    message_id: int
     question: str
     started_at: float
     # flow

@@ -50,6 +50,8 @@ async def resend(body: str, request: Request, bg: BackgroundTasks,
 @router.post("/login")
 async def login(body: LoginIn, request: Request, response: Response, bg: BackgroundTasks,
                 db: AsyncSession = Depends(get_db), redis=Depends(get_redis)):
+    logger.info("Inside login controller")
+    logger.info("Initialize the login for useremail : {} and password : {}  ".format(body.email, body.password))
     res = await service.login(db, redis, bg, email=body.email, password=body.password,
                               ip=_ip(request), ua=request.headers.get("user-agent", ""))
     return res if res.get("mfa_required") else _tokens(response, res)

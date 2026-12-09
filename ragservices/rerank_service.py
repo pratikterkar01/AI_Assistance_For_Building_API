@@ -26,7 +26,7 @@ class Reranker:
         try:
             scores = await asyncio.wait_for(fut, timeout=self.s.rerank_budget_ms / 1000)
         except asyncio.TimeoutError:
-            return docs[: self.s.rerank_top_k], False
+            return docs[: self.s.FINAL_TOP_K], False
         for d, sc in zip(docs, scores):
             d.metadata["rerank"] = float(sc)
-        return sorted(docs, key=lambda d: d.metadata["rerank"], reverse=True)[: self.s.rerank_top_k], True
+        return sorted(docs, key=lambda d: d.metadata["rerank"], reverse=True)[: self.s.FINAL_TOP_K], True

@@ -2,7 +2,7 @@
 Nodes emit SSE-ready events with the stream writer; QueryService consumes them with stream_mode="custom".
 Events: blocked | start | token | replace | citations | done"""
 from __future__ import annotations
-import asyncio, logging, time
+import asyncio, time
 from dataclasses import dataclass
 from typing import Any, TypedDict
 
@@ -22,6 +22,8 @@ from ragservices.rerank_service import Reranker
 from ragservices.graph_retrieval_service import HybridRetriever
 from modelclass import ChatNotFound, Vec, QuotaExceeded,State
 from ragservices.tracing_service import Tracing
+
+
 log = get_logger("rag.graph")
 
 Settings = get_settings()
@@ -65,19 +67,24 @@ def _note(st: State, **kw) -> dict:
 
 
 def build_graph(d: Deps):
+    log.info("Inside the build graph in graph_service")
     s = get_settings()
     in_guard, out_guard = InputGuard(s), OutputGuard(s)
+    log.info("Prepare in_guard and out_guard")
     # semaphore is a mechanism used to control concurrent access to a resource.
     slots = asyncio.Semaphore(s.max_concurrent_llm_per_pod)          # per-pod backpressure
     rewrite_chain = REWRITE_PROMPT | d.rewrite_llm | StrOutputParser()
-
+    log.info("Prepare rewrite_chain")
     def static_tokens(text: str, writer: StreamWriter):
+        log.info("Inside build graph in static_tokens")
         for i in range(0, len(text), s.stream_chunk_chars):
             writer({"type": "token", "text": text[i:i + s.stream_chunk_chars]})
 
     # 1. check chat owner + quota -------------------------------------------------------------
     async def load_chat(st: State) -> dict:
+        log.info("Inside the load_chat graph in graph_service")
         p = st["principal"]
+
         history, (q_used, tok_used) = await asyncio.gather(
             d.repo.get_history(st["chat_id"], p.tenant_id, p.user_id, turns=3),
             d.repo.get_usage_today(p.tenant_id))
@@ -90,6 +97,7 @@ def build_graph(d: Deps):
 
     # 2. input guardrails -> Blocked? ----------------------------------------------------------
     async def input_guard(st: State, writer: StreamWriter) -> dict:
+        log.info("Inside the input_guard  in graph_service")
         p = st["principal"]
         r = in_guard.check(st["question"])
         if r.blocked:
@@ -102,6 +110,7 @@ def build_graph(d: Deps):
 
     # 3. semantic cache lookup -----------------------------------------------------------------
     async def cache_lookup(st: State) -> dict:
+        log.info("Inside the cache_lookup  in graph_service")
         p = st["principal"]
         if not (s.cache_enabled and (not st["history"] or s.cache_followups)):
             return {"cacheable": False}
@@ -119,6 +128,7 @@ def build_graph(d: Deps):
 
     # 4. query rewrite (last 3 turns, small model) ----------------------------------------------
     async def rewrite(st: State, config: RunnableConfig) -> dict:
+        log.info("Inside the rewrite  in graph_service")
         q = st["question"]
         if not st["history"]:
             return {"query": q}
@@ -132,23 +142,29 @@ def build_graph(d: Deps):
 
     # 5. hybrid retrieval ----------------------------------------------------------------------
     async def retrieve(st: State) -> dict:
+        log.info("Inside the retrieve  in graph_service")
         query, qv = st["query"], st.get("qvec")
         if qv is not None and query == st["question"]:
             vec = qv.arr
         else:
             vec = np.asarray(await d.embeddings.aembed_query(query), dtype=np.float32)
         docs = await d.retriever.hybrid_search(query, vec, st["principal"])
-        return {"docs": docs, "relevant": d.retriever.is_relevant(docs)}
+        log.info("Inside the retrieve  in graph_service get doc sucessfully docs : {}".format(len(docs)))
+        return {"docs": docs, "relevant": d.retriever.is_relevant(docs) }
 
     async def no_answer(st: State) -> dict:
+        log.info("Inside the no_answer  in graph_service")
+
         return {"answer": Settings.NO_ANSWER, "no_results": True, "cacheable": False, "citations": []}
 
     # 6. rerank + build prompt -----------------------------------------------------------------
     async def rerank(st: State) -> dict:
+        log.info("Inside the rerank  in graph_service")
         top, ok = await d.reranker.rerank(st["query"], st["docs"])
         return {"top_docs": top, "notes": _note(st, reranked=ok)}
 
     async def build_prompt(st: State) -> dict:
+        log.info("Inside the build_prompt  in graph_service")
         ctx, id_map = build_context(st["question"], st["top_docs"], s)
         value = await ANSWER_PROMPT.ainvoke({"context": ctx, "question": st["question"]})
         return {"prompt_msgs": value.to_messages(), "id_map": id_map,
@@ -156,6 +172,8 @@ def build_graph(d: Deps):
 
     # 7. LLM stream (live) ---------------------------------------------------------------------
     async def generate(st: State, config: RunnableConfig, writer: StreamWriter) -> dict:
+        log.info("Inside the generate  in graph_service")
+
         id_map = st["id_map"]
         san = LiveSanitizer({m["source_url"] for m in (x.metadata for x in id_map.values()) if m.get("source_url")})
         sent, raw, agg, broken, acquired = [], [], None, False, False
@@ -206,6 +224,8 @@ def build_graph(d: Deps):
 
     # 8. output guardrails -> Passes? ----------------------------------------------------------
     async def output_guard(st: State, writer: StreamWriter) -> dict:
+        log.info("Inside the output_guard  in graph_service")
+
         if st.get("degraded"):
             return {"passed": True}
         id_map = st["id_map"]
@@ -224,18 +244,22 @@ def build_graph(d: Deps):
         return {"answer": Settings.OUTPUT_BLOCKED, "citations": []}
 
     async def stream_static(st: State, writer: StreamWriter) -> dict:      # cache hit / no results
+        log.info("Inside the stream_static  in graph_service")
+
         static_tokens(st["answer"], writer)
         return {}
 
     # 9. save message, write cache, record usage, flag trace, DONE -------------------------------
     async def finalize(st: State, writer: StreamWriter) -> dict:
+        log.info("Inside the finalize  in graph_service")
+
         p = st["principal"]
         u = st.get("usage", {})
         cost = (u.get("input_tokens", 0) * s.price_in_per_mtok + u.get("output_tokens", 0) * s.price_out_per_mtok) / 1e6
         status = st.get("status", "ok")
         try:
             await d.repo.save_exchange(
-                chat_id=st["chat_id"], tenant_id=p.tenant_id, user_id=p.user_id, message_id=st["message_id"],
+                chat_id=st["chat_id"], tenant_id=p.tenant_id, user_id=p.user_id,
                 question=st["question"], answer=st["answer"], citations=st.get("citations", []),
                 input_tokens=u.get("input_tokens", 0), output_tokens=u.get("output_tokens", 0), cost_usd=cost,
                 latency_ms=int((time.perf_counter() - st["started_at"]) * 1000), cache_hit=st.get("cache_hit", False),

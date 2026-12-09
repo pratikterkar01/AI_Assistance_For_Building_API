@@ -81,7 +81,7 @@ class QueryService:
             in_tok = self.s.input_token_budget if shown else 0       # rough: prompt is built to this budget
             cost = (in_tok * self.s.price_in_per_mtok + out_tok * self.s.price_out_per_mtok) / 1e6
             await self.d.repo.save_exchange(
-                chat_id=chat_id, tenant_id=p.tenant_id, user_id=p.user_id, message_id=message_id,
+                chat_id=chat_id, tenant_id=p.tenant_id, user_id=p.user_id,
                 question=question, answer=shown, citations=[], input_tokens=in_tok, output_tokens=out_tok,
                 cost_usd=cost, latency_ms=int((time.perf_counter() - t0) * 1000), cache_hit=False,
                 degraded=False, flagged=status == "error", status=status, prompt_version=Settings.PROMPT_VERSION,

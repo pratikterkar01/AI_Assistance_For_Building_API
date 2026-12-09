@@ -5,16 +5,19 @@ import asyncio
 import numpy as np
 import re
 import zlib
+import torch
 from langchain_core.documents import Document
 from langsmith import traceable
 from qdrant_client import QdrantClient, models
 from utils import get_settings,get_logger
 from utils import Principal
+from sentence_transformers import  SentenceTransformer
 
 logger = get_logger(__name__)
 Settings = get_settings()
 SRC = ["chunk_id", "doc_id", "title", "text", "source_url", "page"]
 _TOKEN = re.compile(r"[A-Za-z0-9]+(?:[.\-/][A-Za-z0-9]+)*")  # keeps 6.5.1, kW/m2, ECBC-2017 as one word
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 def index_mapping(dim: int) -> dict:
     return {"settings": {"index": {"knn": True}},
@@ -53,26 +56,43 @@ def token_id(token: str) -> int:
 class HybridRetriever:
     def __init__(self, client: QdrantClient, s: Settings):
         self.vectorDBClient, self.s = client, s
+        self.embedder = SentenceTransformer("BAAI/bge-small-en-v1.5", device=DEVICE)  # keep VRAM for the LLM
+
 
     @staticmethod
     def _filter(p: Principal) -> list[dict]:
-        return [{"term": {"tenant_id": p.tenant_id}},
-                {"term": {"status": "active"}},
-                {"terms": {"acl": p.acl_principals}}]           # document-level ACL
+        return models.Filter(must=[
+            models.FieldCondition(key="tenant_id", match=models.MatchValue(value=p.tenant_id)),
+            models.FieldCondition(key="status", match=models.MatchValue(value="active")),
+            models.FieldCondition(key="acl", match=models.MatchAny(any=p.acl_principals)),  # ['public', 'user:2', ...]
+        ])         # document-level ACL
 
     @staticmethod
-    def _docs(resp: dict, score_key: str) -> list[Document]:
-        out = []
+    def _docs(resp, score_key: str, dedupe: bool = True) -> list[Document]:
+        out, seen = [], set()
         for pt in resp.points:
-            src = pt.payload or {}
+            payload = pt.payload or {}
+            text = payload.get("page_content")
+            if not text:
+                continue  # skip empty/malformed points instead of crashing
+
+            meta = payload.get("metadata") or {}
+
+            if dedupe:
+                key = (meta.get("source"), meta.get("page"), text)
+                if key in seen:
+                    continue
+                seen.add(key)
+
             out.append(Document(
-                page_content=src["text"],
+                page_content=text,
                 metadata={
-                    "chunk_id": src.get("chunk_id", str(pt.id)),
-                    "doc_id": src["doc_id"],
-                    "title": src.get("title", ""),
-                    "source_url": src.get("source_url"),
-                    "page": src.get("page"),
+                    "chunk_id": str(pt.id),
+                    "doc_id": meta.get("source", ""),  # e.g. ECBC_2024.pdf
+                    "title": meta.get("heading", ""),  # section path
+                    "source_url": meta.get("source_url"),  # not stored; stays None
+                    "page": meta.get("page"),
+                    "content_type": meta.get("content_type"),
                     score_key: float(pt.score),
                 },
             ))
@@ -94,6 +114,7 @@ class HybridRetriever:
 
     @traceable(run_type="retriever", name="hybrid_retrieval", process_inputs=_trace_in)
     async def search(self, query: str, qvec: np.ndarray, principal: Principal) -> list[Document]:
+        logger.info("Inside the search method in graph retrieval service")
         res = await asyncio.gather(self._bm25(query, principal), self._vector(qvec, principal),
                                    return_exceptions=True)
         lists = []
@@ -112,22 +133,19 @@ class HybridRetriever:
 
     @traceable(run_type="retriever", name="hybrid_retrieval", process_inputs=_trace_in)
     async def hybrid_search(self, query: str,qvec: np.ndarray, principal: Principal) -> list[Document]:
+        logger.info("Inside the hybrid_search method in graph retrieval service")
         flt = self._filter(principal)
 
         # Dense query vector (encode is sync/CPU-bound -> run in a thread)
-        dense_vec = await asyncio.to_thread(
-            lambda: self.embedder.encode(
-                self.query_prefix + query, normalize_embeddings=True
-            ).tolist()
-        )
+        dense_vec = self.embedder.encode(query, normalize_embeddings=True).tolist()
+
         logger.debug("Dense vector created | query=%r", query[:100])
 
         prefetch = [
             models.Prefetch(
                 query=dense_vec,
                 using=Settings.DENSE,
-                limit=Settings.DENSE_TOP_K,
-                filter=flt,
+                limit=Settings.DENSE_TOP_K
             )
         ]
 
@@ -146,17 +164,18 @@ class HybridRetriever:
         else:
             logger.info("No sparse terms, using dense-only | query=%r", query[:100])
 
-        resp = await self.client.query_points(
-            collection_name=self.s.qdrant_collection,
+        resp = self.vectorDBClient.query_points(
+            collection_name=self.s.QDRANT_COLLECTION,
             prefetch=prefetch,
-            query=models.FusionQuery(fusion=models.Fusion.RRF),  # fuse dense + sparse
-            limit=self.s.retrieval_top_n,
+            query=models.RrfQuery(rrf=models.Rrf(k=Settings.RRF_K)),
+            limit=Settings.RERANK_POOL,
             with_payload=True,
             timeout=int(self.s.retrieval_timeout_s),
         )
+        logger.info( "sucessfully retrive the result chunks len ")
         return self._docs(resp, "hybrid")
 
-    def encode_query(text: str) -> models.SparseVector | None:
+    def encode_query(self,text: str) -> models.SparseVector | None:
         # Guard against None / non-string / whitespace-only input
         if not isinstance(text, str) or not text.strip():
             logger.warning("encode_query() got empty or invalid text: %r", text)

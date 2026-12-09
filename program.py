@@ -2,18 +2,18 @@ import uvicorn
 from utils.logger import get_logger
 from utils.config import get_settings
 from fastapi import FastAPI,Depends
-#from controller.chat_controller import router as chat_router
+from controller.chat_controller import router as chat_router
 from controller.document_controller import router as doc_router
 from controller.login_controller import router as login_router
 from  controller.retrival_controller import router as retrival_router
 from  controller.rag_controller import router as rag_router
 from controller.health_controller import router as health_router
-from utils.db_client import check_db_connection,close_db,get_db
+from utils.db_client import check_db_connection,close_db,get_db,init_db
 import redis.asyncio as aioredis
 from app import app
 from middleware.auth_context import get_auth_context
-from ragservices import wiring_service
-from sqlalchemy.ext.asyncio import AsyncSession
+from ragservices.wiring_service import build_orchestrator
+from utils.db_client import AsyncSessionLocal
 
 
 logger = get_logger(__name__)
@@ -33,24 +33,24 @@ async def on_startup():
         if not settings.REQUIRE_EMAIL_VERIFICATION:
             logger.warning("REQUIRE_EMAIL_VERIFICATION ignored in prod (always enforced)")
     get_db()
-    db: AsyncSession = Depends(get_db)
+    await init_db()
     ## Init_sql_db
     if not await check_db_connection():
         raise RuntimeError("Cannot connect to PostgreSQL. Check your .env settings.")
-    app.state.orchestrator = await wiring_service.build_orchestrator(
+    app.state.orchestrator = await build_orchestrator(
         settings,  # the RAG settings object, not your `settings` (see section 3)
-        db          # a binary client for the cache is created inside wiring
+        AsyncSessionLocal          # a binary client for the cache is created inside wiring
     )
 
-    #app.state.redis = aioredis.from_url(  # NEW (rate limits, MFA)
-    #   settings.REDIS_URL, decode_responses=True, max_connections=100)
-    #await app.state.redis.ping()
+    app.state.redis = aioredis.from_url(  # NEW (rate limits, MFA)
+       settings.REDIS_URL, decode_responses=True, max_connections=100)
+    await app.state.redis.ping()
 
 def register_all_routers(app: FastAPI):
     auth = [Depends(get_auth_context)]
     #app.include_router(health_router, prefix="/api/v1", tags=["Health"])
     app.include_router(health_router, prefix="/api/health_controller", tags=["Health"])
-    #app.include_router(chat_router, prefix="/api/chat_controller", tags=["Chat"])
+    app.include_router(chat_router, prefix="/api/chat_controller", tags=["Chat"],dependencies=auth)
     app.include_router(doc_router, prefix="/api/document_controller", tags=["Documents"])
     app.include_router(retrival_router, prefix="/api/retrival_controller", tags=["Retrival"])
     app.include_router(rag_router, prefix="/api/rag_controller", tags=["Rag"])
@@ -70,12 +70,12 @@ async def on_shutdown():
         except Exception:
             logger.exception("Error closing orchestrator")
 
-    #redis = getattr(app.state, "redis", None)
-    '''if redis is not None:
+    redis = getattr(app.state, "redis", None)
+    if redis is not None:
         try:
             await redis.aclose()
         except Exception:
-            logger.exception("Error closing redis")'''
+            logger.exception("Error closing redis")
 
     await close_db()
 

@@ -38,8 +38,8 @@ async def get_principal(
     if settings.ENV == "dev":
         h = request.headers
         return RagPrincipal(
-            user_id=h.get("x-user-id", "1"),
-            tenant_id=h.get("x-tenant-id", "1"),
+            user_id=h.get("x-user-id", "2"),
+            tenant_id=h.get("x-tenant-id", "2"),
             role=h.get("x-role", "member"),
             groups=[g for g in h.get("x-groups", "").split(",") if g],
             request_id=request_id,
@@ -64,8 +64,8 @@ async def get_principal(
         raise _unauth("invalid_token")
 
     return RagPrincipal(
-        user_id=str(uid),
-        tenant_id=str(tid),
+        user_id=(uid),
+        tenant_id=(tid),
         role=row.role,
         groups=[],                                                      # see note 2
         request_id=request_id,

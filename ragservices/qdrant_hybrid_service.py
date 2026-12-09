@@ -196,7 +196,7 @@ class NativeHybridRetriever:
                 limit=global_Variable.RERANK_POOL,
                 with_payload=True,
             ).points
-
+            logger.info("From retrival in qudrant hybride service Retrieved %d candidates | query=%r", len(res), query[:100])
         except Exception:
             # Log full traceback, then re-raise so search() can handle it.
             logger.exception(

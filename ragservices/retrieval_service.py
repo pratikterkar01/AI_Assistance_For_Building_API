@@ -69,15 +69,7 @@ class RetrivalService:
             logger.exception("retrieve failed | db_root=%s", global_variable.DB_ROOT)
             raise
 
-        finally:
-            # Only close if the client was actually created
-            if self.client is not None:
-                try:
-                    self.client.close()
-                    logger.debug("Qdrant client closed")
-                except Exception:
-                    # A close error must not mask the original exception
-                    logger.warning("Failed to close Qdrant client", exc_info=True)
+
 
     def src_key(self,s) -> str:
         return self.norm(s).replace(".pdf", "").replace(" ", "_")

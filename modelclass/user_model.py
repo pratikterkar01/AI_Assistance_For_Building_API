@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import  DateTime, Integer, String,Boolean
+from sqlalchemy import  DateTime, Integer, String,Boolean,BigInteger
 from sqlalchemy.orm import  Mapped, mapped_column
 from utils.db_client import Base
 
@@ -10,7 +10,7 @@ def utcnow() -> datetime:
 
 class User(Base):
     __tablename__ = "users"
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     name: Mapped[str] = mapped_column(String(200))

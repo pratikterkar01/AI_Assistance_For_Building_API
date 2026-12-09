@@ -111,7 +111,9 @@ async def verify_captcha(token: str, ip: str) -> bool:
 
 
 # ---------- JWT ----------
-def create_access_token(user_id: uuid.UUID, tenant_id: uuid.UUID, role: str) -> str:
+def create_access_token(user_id: int, tenant_id: int, role: str) -> str:
+    log.info("Inside create_access_token create token for user_id {} and tenant_id {}".format(user_id, tenant_id))
+
     now = utcnow()
     return jwt.encode(
         {
