@@ -33,7 +33,6 @@ class Settings(BaseSettings):
     UPSTREAM_URL:str = "http://localhost:8000"
     REDIS_URL:str = "redis://default@127.0.0.1:6379"
     ACCESS_TOKEN_EXPIRE_MINUTES:int = 30
-    access_ttl_seconds: int = 15 * 60
     verify_ttl_hours: int = 24
     refresh_ttl_days:int=30
     app_base_url: str = "https://app.example.com"
@@ -45,7 +44,7 @@ class Settings(BaseSettings):
     COOKIE_SECURE:bool= False
     VECTOR_STORE: Literal["opensearch", "qdrant"] = "qdrant"
     use_fakes: bool = False  # dev only
-
+    RATE_LIMIT_MAX_CHATS:int=100
     # 3. Create your db path cleanly
     DB_ROOT: str = os.path.join(PROJECT_ROOT, "db")
     QDRANT_URL :str="http://localhost:6333"

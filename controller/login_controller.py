@@ -23,7 +23,7 @@ def _ip(request: Request) -> str:
 
 def _tokens(resp: Response, t: dict) -> dict:
     _set_cookie(resp, t["refresh"])
-    return {"access_token": t["access"], "token_type": "bearer", "expires_in": settings.access_ttl_seconds}
+    return {"access_token": t["access"], "token_type": "bearer", "expires_in": settings.ACCESS_TOKEN_EXPIRE_MINUTES*60}
 
 def _set_cookie(resp: Response, raw: str) -> None:
     resp.set_cookie(COOKIE, raw, max_age=settings.refresh_ttl_days * 86400, httponly=True,

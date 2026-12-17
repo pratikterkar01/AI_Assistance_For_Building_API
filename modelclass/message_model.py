@@ -7,7 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from typing import Optional
 from utils.db_client import Base
 from datetime import datetime
-
+from pydantic import BaseModel,ConfigDict
 
 class MessageModel(Base):
     __tablename__ = "messages"
@@ -16,7 +16,7 @@ class MessageModel(Base):
     chat_id: Mapped[int] = mapped_column(BigInteger,ForeignKey("chats.id", ondelete="CASCADE"),nullable=False    )
     role: Mapped[str] = mapped_column(Text, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
-    citations: Mapped[Optional[dict]] = mapped_column( JSONB, nullable=True )
+    citations: Mapped[Optional[list[dict]]] = mapped_column(JSONB, nullable=True)
     input_tokens: Mapped[Optional[int]] = mapped_column( Integer, default=0  )
     output_tokens: Mapped[Optional[int]] = mapped_column( Integer, default=0 )
     cost_usd: Mapped[Optional[float]] = mapped_column(  Numeric(12, 6), default=0    )
@@ -44,3 +44,14 @@ class MessageModel(Base):
     __table_args__ = (
         Index("messages_chat_idx", "chat_id", "created_at"),
     )
+
+class MessageResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    content: Optional[str] = None
+    role: Optional[str] = None
+    citations: Optional[list[dict]] = None
+    input_tokens: Optional[int] = None
+    output_tokens: Optional[int] = None
+    cost_usd: Optional[float] = None
+    latency_ms: Optional[float] = None

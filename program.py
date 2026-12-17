@@ -50,7 +50,7 @@ def register_all_routers(app: FastAPI):
     auth = [Depends(get_auth_context)]
     #app.include_router(health_router, prefix="/api/v1", tags=["Health"])
     app.include_router(health_router, prefix="/api/health_controller", tags=["Health"])
-    app.include_router(chat_router, prefix="/api/chat_controller", tags=["Chat"],dependencies=auth)
+    app.include_router(chat_router, prefix="/api/chat_controller", tags=["Chat"])
     app.include_router(doc_router, prefix="/api/document_controller", tags=["Documents"])
     app.include_router(retrival_router, prefix="/api/retrival_controller", tags=["Retrival"])
     app.include_router(rag_router, prefix="/api/rag_controller", tags=["Rag"])
