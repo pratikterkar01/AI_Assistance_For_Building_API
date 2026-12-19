@@ -74,7 +74,7 @@ async def list_chats(cursor: Optional[int] = Query(None),
     return await chat_service.list_chats(db, principal, cursor, search, limit)
 
 
-@router.get("/chats/{chat_id}", response_model=ChatDetailResponse)
+@router.get("/get_chats_info/{chat_id}", response_model=ChatDetailResponse)
 async def get_chat(chat_id: int,
                    db: AsyncSession = Depends(get_db),
                    principal: Principal = Depends(get_auth_context)):
@@ -82,7 +82,7 @@ async def get_chat(chat_id: int,
     return await chat_service.get_chat(chat_id, db, principal)
 
 
-@router.patch("/chats/{chat_id}", response_model=ChatResponse)
+@router.patch("/rename_chats/{chat_id}", response_model=ChatResponse)
 async def rename_chat(chat_id: int, payload: ChatResponse,
                       db: AsyncSession = Depends(get_db),
                       principal: Principal = Depends(get_auth_context)):
@@ -90,7 +90,7 @@ async def rename_chat(chat_id: int, payload: ChatResponse,
     return await chat_service.rename_chat(chat_id, payload, db, principal)
 
 
-@router.delete("/chats/{chat_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/delete_chats/{chat_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_chat(chat_id: int,
                       db: AsyncSession = Depends(get_db),
                       principal: Principal = Depends(get_auth_context)):

@@ -23,8 +23,8 @@ class QueryService:
         self.graph = build_graph(deps)
 
     async def aclose(self):
-        await self.deps.retriever.client.close()  # qdrant
-        await self.deps.cache.redis.aclose()
+        self.d.retriever.vectorDBClient.close()  # qdrant
+        #await self.d.cache.r.aclose()
     async def run(self, req: QueryRequest, p: Principal, chat_id: str) -> AsyncIterator[dict]:
         run_id = uuid.uuid4()                       # = LangSmith root run id = message id (trace <-> db row)
         message_id = str(run_id)
