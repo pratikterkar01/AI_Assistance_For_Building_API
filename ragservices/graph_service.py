@@ -14,7 +14,7 @@ from langchain_core.runnables import Runnable, RunnableConfig
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import StreamWriter
 
-from utils import SemanticCache, scope_key,get_settings,get_logger
+from utils import SemanticCache, scope_key,get_settings,get_logger,Timer
 from ragservices.guardrails_service import SAFE_REFUSAL, InputGuard, LiveSanitizer, OutputGuard
 from ragservices.graph_prompt_service import ANSWER_PROMPT, REWRITE_PROMPT, SYSTEM_PROMPT, build_context
 from ragservices.repo_service import Repo
@@ -25,7 +25,6 @@ from ragservices.tracing_service import Tracing
 
 
 log = get_logger("rag.graph")
-
 Settings = get_settings()
 
 @dataclass
@@ -65,7 +64,13 @@ def _sources_only(id_map: dict[str, Document]) -> str:
 def _note(st: State, **kw) -> dict:
     return {**st.get("notes", {}), **kw}
 
-
+def needs_rewrite(msgs, q):
+    if not msgs:                      # first turn: nothing to resolve
+        return False
+    words = q.lower().split()
+    followup_markers = {"it", "that", "this", "they", "them", "those", "he", "she",
+                        "also", "else", "more", "why", "how", "what about"}
+    return len(words) < 8 or any(w in followup_markers for w in words)
 def build_graph(d: Deps):
     log.info("Inside the build graph in graph_service")
     s = get_settings()
@@ -83,6 +88,8 @@ def build_graph(d: Deps):
     # 1. check chat owner + quota -------------------------------------------------------------
     async def load_chat(st: State) -> dict:
         log.info("Inside the load_chat graph in graph_service")
+        timer = Timer()
+        timer.start()
         p = st["principal"]
 
         history, (q_used, tok_used) = await asyncio.gather(
@@ -93,11 +100,16 @@ def build_graph(d: Deps):
         if ((s.daily_query_quota and q_used >= s.daily_query_quota) or
                 (s.daily_token_quota and tok_used >= s.daily_token_quota)):
             raise QuotaExceeded(p.tenant_id)
+        timer.end()
+        log.info("load_chat total time: %s", timer)
         return {"history": history}
 
     # 2. input guardrails -> Blocked? ----------------------------------------------------------
     async def input_guard(st: State, writer: StreamWriter) -> dict:
         log.info("Inside the input_guard  in graph_service")
+        timer = Timer()
+
+        timer.start()
         p = st["principal"]
         r = in_guard.check(st["question"])
         if r.blocked:
@@ -106,11 +118,16 @@ def build_graph(d: Deps):
             writer({"type": "blocked", "status": 400, "message": SAFE_REFUSAL})
             return {"blocked": True}
         writer({"type": "start", "message_id": st["message_id"]})
+        timer.end()
+        log.info("input_guard total time: %s", timer)
         return {"blocked": False, "question": r.text, "notes": _note(st, pii_masked=r.pii_found)}
 
     # 3. semantic cache lookup -----------------------------------------------------------------
     async def cache_lookup(st: State) -> dict:
         log.info("Inside the cache_lookup  in graph_service")
+        timer = Timer()
+
+        timer.start()
         p = st["principal"]
         if not (s.cache_enabled and (not st["history"] or s.cache_followups)):
             return {"cacheable": False}
@@ -124,18 +141,25 @@ def build_graph(d: Deps):
         if hit:
             return {"qvec": Vec(qvec), "cache_hit": True, "cacheable": False,
                     "answer": hit.answer, "citations": hit.citations}
+        timer.end()
+        log.info("cache_lookup total time: %s", timer)
         return {"qvec": Vec(qvec), "cacheable": True}
 
     # 4. query rewrite (last 3 turns, small model) ----------------------------------------------
     async def rewrite(st: State, config: RunnableConfig) -> dict:
         log.info("Inside the rewrite  in graph_service")
+        timer = Timer()
+
+        timer.start()
         q = st["question"]
         if not st["history"]:
             return {"query": q}
         msgs = [(HumanMessage if m["role"] == "user" else AIMessage)(content=m["content"][:500])
                 for m in st["history"][-6:]]
         try:
-            out = (await rewrite_chain.ainvoke({"history": msgs, "question": q}, config)).strip().strip('"')
+            out = (await rewrite_chain.ainvoke({"history": msgs, "question": q}, config)).strip().strip('"') #if needs_rewrite(msgs, q) else q
+            timer.end()
+            log.info("rewrite total time: %s", timer)
             return {"query": out if 3 <= len(out) <= 500 else q}
         except Exception:
             return {"query": q}
@@ -143,6 +167,9 @@ def build_graph(d: Deps):
     # 5. hybrid retrieval ----------------------------------------------------------------------
     async def retrieve(st: State) -> dict:
         log.info("Inside the retrieve  in graph_service")
+        timer = Timer()
+
+        timer.start()
         query, qv = st["query"], st.get("qvec")
         if qv is not None and query == st["question"]:
             vec = qv.arr
@@ -150,6 +177,9 @@ def build_graph(d: Deps):
             vec = np.asarray(await d.embeddings.aembed_query(query), dtype=np.float32)
         docs = await d.retriever.hybrid_search(query, vec, st["principal"])
         log.info("Inside the retrieve  in graph_service get doc sucessfully docs : {}".format(len(docs)))
+        timer.end()
+        log.info("retrieve total time: %s", timer)
+
         return {"docs": docs, "relevant": d.retriever.is_relevant(docs) }
 
     async def no_answer(st: State) -> dict:
@@ -160,20 +190,36 @@ def build_graph(d: Deps):
     # 6. rerank + build prompt -----------------------------------------------------------------
     async def rerank(st: State) -> dict:
         log.info("Inside the rerank  in graph_service")
+        timer = Timer()
+
+        timer.start()
         top, ok = await d.reranker.rerank(st["query"], st["docs"])
+        timer.end()
+        log.info("rerank total time: %s", timer)
+
         return {"top_docs": top, "notes": _note(st, reranked=ok)}
 
     async def build_prompt(st: State) -> dict:
         log.info("Inside the build_prompt  in graph_service")
+        timer = Timer()
+
+        timer.start()
         ctx, id_map = build_context(st["question"], st["top_docs"], s)
         value = await ANSWER_PROMPT.ainvoke({"context": ctx, "question": st["question"]})
+        timer.end()
+        log.info("cache_lookup total time: %s", timer)
+
         return {"prompt_msgs": value.to_messages(), "id_map": id_map,
                 "prompt_chars": len(SYSTEM_PROMPT) + len(ctx) + len(st["question"])}
 
     # 7. LLM stream (live) ---------------------------------------------------------------------
     async def generate(st: State, config: RunnableConfig, writer: StreamWriter) -> dict:
         log.info("Inside the generate  in graph_service")
-
+        t0 = time.perf_counter()
+        t_acquired = t_first = None
+        n_chunks = 0
+        timer = Timer()
+        timer.start()
         id_map = st["id_map"]
         san = LiveSanitizer({m["source_url"] for m in (x.metadata for x in id_map.values()) if m.get("source_url")})
         sent, raw, agg, broken, acquired = [], [], None, False, False
@@ -191,6 +237,9 @@ def build_graph(d: Deps):
                     async for chunk in d.answer_llm.astream(st["prompt_msgs"], config):
                         agg = chunk if agg is None else agg + chunk
                         delta = _text(chunk)
+                        if t_first is None:
+                            t_first = time.perf_counter()
+                        n_chunks += 1
                         if not delta:
                             continue
                         raw.append(delta)
@@ -219,13 +268,25 @@ def build_graph(d: Deps):
         meta = (getattr(agg, "usage_metadata", None) or {}) if agg is not None else {}
         model = ((getattr(agg, "response_metadata", None) or {}).get("model_name", "")) if agg is not None else ""
         notes["used_fallback"] = bool(model) and model != s.llm_primary_model
+        timer.end()
+        log.info("generate total time: %s", timer)
+        t_end = time.perf_counter()
+        log.info(
+            "gen: queue=%.2fs ttft=%.2fs stream=%.2fs chunks=%d in_tok=%s out_tok=%s",
+            (t_acquired or t0) - t0,
+            (t_first or t_end) - (t_acquired or t0),
+            t_end - (t_first or t_end),
+            n_chunks, meta.get("input_tokens"), meta.get("output_tokens"),
+        )
         return {"raw": "".join(raw), "streamed": "".join(sent), "model": model, "notes": notes,
                 "usage": {"input_tokens": meta.get("input_tokens", 0), "output_tokens": meta.get("output_tokens", 0)}}
 
     # 8. output guardrails -> Passes? ----------------------------------------------------------
     async def output_guard(st: State, writer: StreamWriter) -> dict:
         log.info("Inside the output_guard  in graph_service")
+        timer = Timer()
 
+        timer.start()
         if st.get("degraded"):
             return {"passed": True}
         id_map = st["id_map"]
@@ -235,6 +296,9 @@ def build_graph(d: Deps):
                     "notes": _note(st, output_reasons=out.reasons)}
         if out.text != st["streamed"]:
             writer({"type": "replace", "text": out.text})
+        timer.end()
+        log.info("output_guard total time: %s", timer)
+
         return {"passed": True, "answer": out.text, "citations": _cites(id_map, out.cited_ids)}
 
     async def replace_unsafe(st: State, writer: StreamWriter) -> dict:
@@ -252,7 +316,9 @@ def build_graph(d: Deps):
     # 9. save message, write cache, record usage, flag trace, DONE -------------------------------
     async def finalize(st: State, writer: StreamWriter) -> dict:
         log.info("Inside the finalize  in graph_service")
+        timer = Timer()
 
+        timer.start()
         p = st["principal"]
         u = st.get("usage", {})
         cost = (u.get("input_tokens", 0) * s.price_in_per_mtok + u.get("output_tokens", 0) * s.price_out_per_mtok) / 1e6
@@ -278,6 +344,9 @@ def build_graph(d: Deps):
         writer({"type": "citations", "items": st.get("citations", [])})
         writer({"type": "done", "message_id": st["message_id"], "cache_hit": st.get("cache_hit", False),
                 "degraded": st.get("degraded", False), "flagged": st.get("flagged", False)})
+        timer.end()
+        log.info("finalize total time: %s", timer)
+
         return {"finalized": True}
 
     # ------------------------------------------------------------------ wiring (mirrors the diagram)

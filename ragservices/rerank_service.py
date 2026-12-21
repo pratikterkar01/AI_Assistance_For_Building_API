@@ -3,7 +3,7 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from langchain_core.documents import Document
 from langsmith import traceable
-
+from ragservices import llm_factory
 from utils import get_settings
 
 Settings = get_settings()
@@ -14,7 +14,7 @@ class Reranker:
     def __init__(self, s: Settings, workers: int = 2):
         from langchain_community.cross_encoders import HuggingFaceCrossEncoder
         self.s = s
-        self.model = HuggingFaceCrossEncoder(model_name=s.RERANKER_NAME)
+        self.model = llm_factory.build_embeddings(s.RERANKER_NAME,"reranker")
         self.pool = ThreadPoolExecutor(max_workers=workers)
 
     @traceable(run_type="chain", name="rerank",

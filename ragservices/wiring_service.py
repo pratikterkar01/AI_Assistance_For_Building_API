@@ -48,7 +48,7 @@ async def build_orchestrator(s: Settings, session_maker: AsyncSession) -> QueryS
     logger.info("inside the build_orchestrator just before the QueryService initialization")
 
     return QueryService(Deps(
-         repo=SqlRepo(session_maker), cache=cache, embeddings=build_embeddings(s),
+         repo=SqlRepo(session_maker), cache=cache, embeddings=build_embeddings(s.EMBEDDING_MODEL,"embedding"),
         retriever=HybridRetriever(qdrant_client, s),
         reranker=Reranker(s), answer_llm=answer_llm, rewrite_llm=rewrite_llm, tracing=Tracing(s)))
 

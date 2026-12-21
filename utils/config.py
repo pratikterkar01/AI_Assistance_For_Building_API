@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     UPLOAD_FILE_FOLDER:str = os.path.join(PROJECT_ROOT, "data\\raw")
     PARENTS_FILE: str = "parents.json"
     MANIFEST_FILE: str = "ingest_manifest.json"
-    EMBEDDING_MODEL:str="BAAI/bge-small-en-v1.5"
+    EMBEDDING_MODEL:str= "C:\\Users\\prati\\.cache\\huggingface\\hub\\models--BAAI--bge-small-en-v1.5\\snapshots\\5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"#"BAAI/bge-small-en-v1.5"
     rerank_budget_ms: int = 100
     embed_dim: int = 384
     CHUNKING_FOLDERS: dict = {
@@ -83,7 +83,7 @@ class Settings(BaseSettings):
     RERANK_POOL: int = 30  # how many fused candidates the cross-encoder scores
     FINAL_TOP_K: int = 5
     RERANK_MAX_LEN: int = 100
-    RERANKER_NAME: str = "BAAI/bge-reranker-v2-m3"
+    RERANKER_NAME: str = "C:\\Users\\prati\\.cache\\huggingface\\hub\\models--BAAI--bge-reranker-v2-m3\\snapshots\\953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"#"BAAI/bge-reranker-v2-m3"
     TEXT_CANDIDATES: tuple = ("text", "page_content", "content", "chunk_text", "chunk")
 
     ABSTAIN_TEXT: str = "Not found in the documents."
@@ -120,7 +120,7 @@ class Settings(BaseSettings):
     OUTPUT_BLOCKED:str = "I couldn't produce a reliable answer for this question. It has been flagged for review."
     # LLM
     provider: str = os.getenv("RAG_LLM_PROVIDER", "ollama")  # "ollama" | "openai"
-    ollama_model: str = os.getenv("RAG_OLLAMA_MODEL", "qwen3:8b")
+    ollama_model: str = os.getenv("RAG_OLLAMA_MODEL", "llama3.1:8b")
     ollama_url: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     openai_model: str = os.getenv("RAG_OPENAI_MODEL", "gpt-4o")  # set to the GPT-4 model you use
     num_ctx: int = int(os.getenv("RAG_NUM_CTX", "4096"))  # raise if you send bigger parents
@@ -135,7 +135,7 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     llm_primary_model: str = "claude-sonnet-5-5"
     llm_fallback_model: str = "claude-haiku-5-5"
-    rewrite_model: str = "claude-haiku-5-5"
+    rewrite_model: str = "qwen3:4b-instruct-2507-q4_K_M "
     max_output_tokens: int = 500
     llm_timeout_s: float = 20.0           # per request (SDK)
     llm_total_timeout_s: float = 25.0     # whole streamed answer

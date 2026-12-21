@@ -4,10 +4,16 @@
 from __future__ import annotations
 from langchain_anthropic import ChatAnthropic
 from langchain_huggingface import HuggingFaceEmbeddings
-from utils import get_settings
-
-
+from utils import get_settings,get_logger
+import torch
+from typing import Literal
+from langchain_community.cross_encoders import HuggingFaceCrossEncoder
+import os
+os.environ["HF_HUB_OFFLINE"] = "1"
+os.environ["TRANSFORMERS_OFFLINE"] = "1"
+ModelKind = Literal["embedding", "reranker"]
 Settings = get_settings()
+logger = get_logger(__name__)
 def _build_anthropic(s: Settings):
     def mk(name: str, max_tokens: int, retries: int) -> ChatAnthropic:
         return ChatAnthropic(
@@ -39,9 +45,9 @@ def _build_openai(s: Settings):
 def _build_ollama(s: Settings):
     from langchain_ollama import ChatOllama
 
-    def mk(num_predict: int):
+    def mk(num_predict: int,llm_model):
         kw = dict(
-            model=s.ollama_model,
+            model=llm_model,
             base_url=s.ollama_url,
             temperature=0,
             num_ctx=s.num_ctx,
@@ -53,7 +59,7 @@ def _build_ollama(s: Settings):
         except Exception:
             return ChatOllama(**kw)
 
-    return mk(s.max_new_tokens), mk(80)
+    return mk(s.max_new_tokens,s.ollama_model), mk(80,s.rewrite_model)
 
 
 _PROVIDERS = {
@@ -84,5 +90,23 @@ def build_llms(s: Settings):
     return answer, rewrite'''
 
 
-def build_embeddings(s: Settings) -> HuggingFaceEmbeddings:
-    return HuggingFaceEmbeddings(model_name=s.EMBEDDING_MODEL, encode_kwargs={"normalize_embeddings": True})
+'''def build_embeddings(s: Settings) -> HuggingFaceEmbeddings:
+    return HuggingFaceEmbeddings(model_name=s.EMBEDDING_MODEL, encode_kwargs={"normalize_embeddings": True})'''
+
+def build_embeddings(model_name: str, kind: ModelKind):
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    logger.info("%s: model=%s device=%s", kind, model_name, device)
+
+    if kind == "embedding":
+        return HuggingFaceEmbeddings(
+            model_name=model_name,
+            model_kwargs={"device": device, "local_files_only": True},
+            encode_kwargs={"normalize_embeddings": True, "batch_size": 64},
+        )
+    if kind == "reranker":
+        return HuggingFaceCrossEncoder(
+            model_name=model_name,
+            model_kwargs={"device": device},
+        )
+    raise ValueError(f"Unknown model kind: {kind!r}")
+

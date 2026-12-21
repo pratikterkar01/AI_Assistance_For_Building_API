@@ -172,7 +172,7 @@ class HybridRetriever:
             with_payload=True,
             timeout=int(self.s.retrieval_timeout_s),
         )
-        logger.info( "sucessfully retrive the result chunks len ")
+        logger.info( "sucessfully retrive the result chunks")
         return self._docs(resp, "hybrid")
 
     def encode_query(self,text: str) -> models.SparseVector | None:
