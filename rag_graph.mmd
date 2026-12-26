@@ -1,0 +1,42 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	load_chat(load_chat)
+	input_guard(input_guard)
+	cache_lookup(cache_lookup)
+	rewrite(rewrite)
+	retrieve(retrieve)
+	no_answer(no_answer)
+	rerank(rerank)
+	build_prompt(build_prompt)
+	generate(generate)
+	output_guard(output_guard)
+	replace_unsafe(replace_unsafe)
+	stream_static(stream_static)
+	finalize(finalize)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> load_chat;
+	build_prompt --> generate;
+	cache_lookup -. &nbsp;miss&nbsp; .-> rewrite;
+	cache_lookup -. &nbsp;hit&nbsp; .-> stream_static;
+	generate --> output_guard;
+	input_guard -. &nbsp;blocked&nbsp; .-> __end__;
+	input_guard -. &nbsp;ok&nbsp; .-> cache_lookup;
+	load_chat --> input_guard;
+	no_answer --> stream_static;
+	output_guard -. &nbsp;pass&nbsp; .-> finalize;
+	output_guard -. &nbsp;fail&nbsp; .-> replace_unsafe;
+	replace_unsafe --> finalize;
+	rerank --> build_prompt;
+	retrieve -. &nbsp;no&nbsp; .-> no_answer;
+	retrieve -. &nbsp;yes&nbsp; .-> rerank;
+	rewrite --> retrieve;
+	stream_static --> finalize;
+	finalize --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc

@@ -1,16 +1,16 @@
 services:
   redis:
-   image: redis:7.4-alpine
-   container_name: redis-cache
+   image: redis/redis-stack-server:latest
+   container_name: ai-building-redis-cache
    restart: unless-stopped
    ports:
      - "6379:6379"
    volumes:
      - redis-data:/data
-   command: >
-    redis-server
-    --save 60 1
-    --loglevel notice
+   #command: >
+   # redis-server
+   # --save 60 1
+   # --loglevel notice
     
 
   redis-insight:

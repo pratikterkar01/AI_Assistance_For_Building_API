@@ -155,7 +155,7 @@ class Settings(BaseSettings):
     banned_topics: list[str] = []
 
     # ---- semantic cache ----
-    cache_enabled: bool = False
+    cache_enabled: bool = True
     cache_similarity: float = 0.93
     cache_ttl_s: int = 6 * 3600
     cache_followups: bool = False
